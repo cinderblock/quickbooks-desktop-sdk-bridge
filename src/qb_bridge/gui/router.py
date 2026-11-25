@@ -64,7 +64,7 @@ def _check_session(request: Request) -> bool:
 
 @gui_router.get("/login", response_class=HTMLResponse)
 async def login_page(request: Request):
-    return templates.TemplateResponse("login.html", {"request": request, "error": None})
+    return templates.TemplateResponse(request, "login.html", {"error": None})
 
 
 @gui_router.post("/login", response_class=HTMLResponse)
@@ -82,9 +82,7 @@ async def login(
         stored_hash = hashed
 
     if not bcrypt.checkpw(password.encode(), stored_hash.encode()):
-        return templates.TemplateResponse(
-            "login.html", {"request": request, "error": "Invalid password"}
-        )
+        return templates.TemplateResponse(request, "login.html", {"error": "Invalid password"})
 
     token = _get_serializer().dumps({"user": "admin"})
     response = RedirectResponse("/gui/", status_code=303)
@@ -120,9 +118,9 @@ async def dashboard(
         recent_logs = [dict(row) for row in await cursor.fetchall()]
 
     return templates.TemplateResponse(
+        request,
         "dashboard.html",
         {
-            "request": request,
             "qb_running": is_qb_running(),
             "qb_state": session.state,
             "qb_idle": round(session.idle_seconds, 1),
@@ -146,9 +144,9 @@ async def api_keys_page(
 
     keys = await list_keys(db)
     return templates.TemplateResponse(
+        request,
         "api_keys.html",
         {
-            "request": request,
             "keys": keys,
             "new_key": None,
         },
@@ -167,9 +165,9 @@ async def create_api_key(
     key_id, plaintext_key = await create_key(db, name)
     keys = await list_keys(db)
     return templates.TemplateResponse(
+        request,
         "api_keys.html",
         {
-            "request": request,
             "keys": keys,
             "new_key": plaintext_key,
         },
@@ -218,9 +216,9 @@ async def _dialogs_page(
         error = error or f"Could not scan for QuickBooks dialogs: {exc}"
 
     return templates.TemplateResponse(
+        request,
         "dialogs.html",
         {
-            "request": request,
             "dialogs": dialogs,
             "events": [e.as_dict() for e in watcher.events],
             "watcher": watcher.status(),
@@ -299,9 +297,9 @@ async def connection_page(
         return RedirectResponse("/gui/login", status_code=303)
 
     return templates.TemplateResponse(
+        request,
         "connection.html",
         {
-            "request": request,
             "qb_running": is_qb_running(),
             "qb_state": session.state,
             "company_file": await get_setting(db, "company_file_path") or "",
@@ -349,9 +347,9 @@ async def logs_page(
         logs = [dict(row) for row in await cursor.fetchall()]
 
     return templates.TemplateResponse(
+        request,
         "logs.html",
         {
-            "request": request,
             "logs": logs,
         },
     )

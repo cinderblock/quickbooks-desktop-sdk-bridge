@@ -38,7 +38,7 @@ async def create_key(
 
     Args:
         name: Human label for the key.
-        permissions: Permission dict, defaults to full admin.
+        permissions: Permission dict, defaults to read-only (``DEFAULT_PERMISSIONS``).
 
     Returns:
         ``(key_id, plaintext_key)`` — the plaintext key is shown once.
