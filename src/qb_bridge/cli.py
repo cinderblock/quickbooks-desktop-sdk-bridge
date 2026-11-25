@@ -7,6 +7,7 @@ Usage:
     uv run python -m qb_bridge.cli list-keys
     uv run python -m qb_bridge.cli revoke-key 3
     uv run python -m qb_bridge.cli set-permissions 3 '{"*":["read"]}'
+    uv run python -m qb_bridge.cli set-gui-password    (prompts; or pipe the password on stdin)
 
 Permission presets (use with --preset instead of --permissions):
     readonly     = {"*": ["read"]}
@@ -16,6 +17,7 @@ Permission presets (use with --preset instead of --permissions):
 
 from __future__ import annotations
 
+import getpass
 import hashlib
 import json
 import secrets
@@ -158,6 +160,44 @@ def revoke_key(key_id: int) -> None:
         print(f"Key {key_id} not found.")
 
 
+MIN_PASSWORD_LENGTH = 4  # same rule as setup.py
+
+
+def _read_new_password() -> str | None:
+    """Prompt twice on a terminal; otherwise read one line from stdin (for scripted resets)."""
+    if sys.stdin.isatty():
+        pw1 = getpass.getpass("New web dashboard password: ")
+        pw2 = getpass.getpass("Confirm: ")
+        if pw1 != pw2:
+            print("Passwords don't match.", file=sys.stderr)
+            return None
+    else:
+        pw1 = sys.stdin.readline().rstrip("\r\n")
+    if len(pw1) < MIN_PASSWORD_LENGTH:
+        print(f"Password too short (min {MIN_PASSWORD_LENGTH} chars).", file=sys.stderr)
+        return None
+    return pw1
+
+
+def set_gui_password(password: str) -> None:
+    """Set the web dashboard password and invalidate existing sessions.
+
+    Clearing ``gui_session_secret`` makes the server generate a new one at its next start,
+    which signs out every existing dashboard session.
+    """
+    import bcrypt
+
+    pw_hash = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+    db = _get_db()
+    db.executemany(
+        "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now'))",
+        [("gui_password_hash", pw_hash), ("gui_session_secret", "")],
+    )
+    db.commit()
+    db.close()
+    print("Web dashboard password set. Restart the bridge to sign out existing sessions.")
+
+
 def _parse_perms(perms_str: str | None) -> dict:
     if not perms_str:
         return DEFAULT_PERMISSIONS
@@ -244,6 +284,12 @@ def main() -> None:
                 print(f"Invalid JSON: {perm_arg}")
                 return
         set_permissions(key_id, permissions)
+
+    elif cmd == "set-gui-password":
+        password = _read_new_password()
+        if password is None:
+            sys.exit(1)
+        set_gui_password(password)
 
     else:
         print(f"Unknown command: {cmd}")

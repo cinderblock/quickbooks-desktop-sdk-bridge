@@ -350,6 +350,11 @@ uv run python -m qb_bridge.cli revoke-key 3
 uv run python -m qb_bridge.cli set-permissions 3 readonly
 ```
 
+The web dashboard (`/gui/`) has one admin password, set during setup or with
+`uv run python -m qb_bridge.cli set-gui-password` on the bridge host (it prompts, or reads one
+line from stdin). Until a password is set, the dashboard refuses every login. Setting it signs
+out existing dashboard sessions at the next restart.
+
 **Permission presets:**
 - `readonly` — list and get all entities
 - `readwrite` — full CRUD on all entities

@@ -62,9 +62,15 @@ def _check_session(request: Request) -> bool:
 # ---------------------------------------------------------------------------
 
 
+NO_PASSWORD_ERROR = (
+    "No admin password is set. On the bridge host, run: python -m qb_bridge.cli set-gui-password"
+)
+
+
 @gui_router.get("/login", response_class=HTMLResponse)
-async def login_page(request: Request):
-    return templates.TemplateResponse(request, "login.html", {"error": None})
+async def login_page(request: Request, db: aiosqlite.Connection = Depends(get_db)):
+    error = None if await get_setting(db, "gui_password_hash") else NO_PASSWORD_ERROR
+    return templates.TemplateResponse(request, "login.html", {"error": error})
 
 
 @gui_router.post("/login", response_class=HTMLResponse)
@@ -73,13 +79,13 @@ async def login(
     password: str = Form(...),
     db: aiosqlite.Connection = Depends(get_db),
 ):
+    # The password is only ever set on the host (setup or `cli set-gui-password`), never
+    # by a login: otherwise whoever reaches an unconfigured bridge first becomes admin.
     stored_hash = await get_setting(db, "gui_password_hash")
-
     if not stored_hash:
-        # First login — set the password
-        hashed = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
-        await set_setting(db, "gui_password_hash", hashed)
-        stored_hash = hashed
+        return templates.TemplateResponse(
+            request, "login.html", {"error": NO_PASSWORD_ERROR}, status_code=403
+        )
 
     if not bcrypt.checkpw(password.encode(), stored_hash.encode()):
         return templates.TemplateResponse(request, "login.html", {"error": "Invalid password"})
